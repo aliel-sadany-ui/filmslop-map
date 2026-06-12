@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FilmSlop — A Map of Ali</title>
+<style>
+  :root {
+    --bg: #15151c;
+    --bg2: #1c1c25;
+    --panel: #1e1e29;
+    --ink: #e8e6e3;
+    --ink-dim: #9a98a3;
+    --line: #2e2e3a;
+    --grief: #d08bd6;
+    --faith: #4fc1a6;
+    --palestine: #e0655f;
+    --corporate: #7a8aa6;
+    --algorithm: #e6b450;
+    --community: #5ca9e6;
+    --anon: #8d93a0;
+    --person: #d8cfae;
+    --question: #ffd866;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
+    font-family: "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+  #stage { position:absolute; inset:0; cursor:grab; }
+  #stage.dragging { cursor:grabbing; }
+
+  header {
+    position:fixed; top:0; left:0; right:0; z-index:20;
+    display:flex; align-items:center; gap:18px;
+    padding:14px 22px;
+    background:linear-gradient(to bottom, rgba(21,21,28,.95), rgba(21,21,28,0));
+    pointer-events:none;
+  }
+  header > * { pointer-events:auto; }
+  h1 { font-size:17px; font-weight:600; letter-spacing:.04em; }
+  h1 span { color:var(--ink-dim); font-weight:400; }
+  .modes { display:flex; gap:6px; margin-left:10px; }
+  .modes button {
+    background:var(--bg2); color:var(--ink-dim); border:1px solid var(--line);
+    border-radius:20px; padding:6px 16px; font-size:12.5px; cursor:pointer;
+    font-family:inherit; transition:all .2s;
+  }
+  .modes button.active { color:var(--ink); border-color:#56566b; background:#262633; }
+  .modes button:hover { color:var(--ink); }
+  #legend { display:flex; flex-wrap:wrap; gap:10px 14px; margin-left:auto; font-size:11.5px; color:var(--ink-dim); }
+  #legend .key { display:flex; align-items:center; gap:6px; cursor:default; }
+  #legend .dot { width:9px; height:9px; border-radius:50%; }
+
+  /* side panel */
+  #panel {
+    position:fixed; top:0; right:0; bottom:0; width:430px; max-width:92vw; z-index:30;
+    background:var(--panel); border-left:1px solid var(--line);
+    transform:translateX(105%); transition:transform .28s ease;
+    display:flex; flex-direction:column;
+    box-shadow:-20px 0 60px rgba(0,0,0,.45);
+  }
+  #panel.open { transform:translateX(0); }
+  #panel .ph {
+    padding:20px 24px 14px; border-bottom:1px solid var(--line);
+    display:flex; align-items:flex-start; gap:12px;
+  }
+  #panel .ph .swatch { width:12px; height:12px; border-radius:50%; margin-top:6px; flex:none; }
+  #panel .ph h2 { font-size:18px; line-height:1.35; font-weight:600; flex:1; }
+  #panel .ph button {
+    background:none; border:none; color:var(--ink-dim); font-size:22px; cursor:pointer;
+    line-height:1; padding:2px 4px; font-family:inherit;
+  }
+  #panel .ph button:hover { color:var(--ink); }
+  #pbody { overflow-y:auto; padding:18px 24px 40px; flex:1; scrollbar-width:thin; }
+  #pbody .meta { font-size:12px; color:var(--ink-dim); margin-bottom:14px; display:flex; flex-wrap:wrap; gap:6px 14px; }
+  #pbody .badge {
+    display:inline-block; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase;
+    border:1px solid var(--line); border-radius:4px; padding:2px 7px; color:var(--ink-dim);
+  }
+  #pbody .badge.mask { color:var(--anon); border-style:dashed; }
+  #pbody p { font-size:13.5px; line-height:1.62; color:#cfcdd6; margin-bottom:14px; }
+  #pbody h3 {
+    font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-dim);
+    margin:20px 0 8px;
+  }
+  #pbody blockquote {
+    border-left:2px solid #56566b; padding:6px 0 6px 14px; margin:10px 0 16px;
+    font-size:14.5px; line-height:1.55; color:var(--ink); font-style:italic;
+  }
+  #pbody ul { list-style:none; }
+  #pbody ul li { font-size:13px; line-height:1.55; color:#cfcdd6; padding:3px 0 3px 16px; position:relative; }
+  #pbody ul li::before { content:"–"; position:absolute; left:0; color:var(--ink-dim); }
+  .qbox {
+    background:rgba(255,216,102,.06); border:1px solid rgba(255,216,102,.25);
+    border-radius:8px; padding:12px 14px; margin:16px 0;
+  }
+  .qbox .qt { font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--question); margin-bottom:6px; }
+  .qbox p { margin:0; font-size:13.5px; color:#eee8d0; }
+  .conn { display:flex; flex-direction:column; gap:4px; }
+  .conn a {
+    color:#bcd3ee; text-decoration:none; font-size:13px; padding:5px 9px; border-radius:6px;
+    cursor:pointer; line-height:1.45;
+  }
+  .conn a:hover { background:#262633; }
+  .conn a .why { color:var(--ink-dim); font-size:12px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips span { font-size:11px; border:1px solid var(--line); border-radius:14px; padding:3px 10px; color:var(--ink-dim); }
+  #pbody .src a { color:#8fb6e0; font-size:12px; }
+
+  /* intro card */
+  #intro {
+    position:fixed; z-index:25; left:22px; top:70px; width:400px; max-width:88vw;
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:20px 22px; box-shadow:0 16px 50px rgba(0,0,0,.5);
+    max-height:calc(100vh - 110px); overflow-y:auto; scrollbar-width:thin;
+  }
+  #intro h2 { font-size:15px; margin-bottom:10px; }
+  #intro p { font-size:13px; line-height:1.6; color:#cfcdd6; margin-bottom:10px; }
+  #intro .arc { font-size:12.5px; line-height:1.65; color:var(--ink-dim); border-left:2px solid var(--line); padding-left:12px; margin:12px 0; }
+  #intro .arc b { color:#cfcdd6; font-weight:600; }
+  #intro button {
+    background:#262633; color:var(--ink); border:1px solid #56566b; border-radius:8px;
+    padding:8px 18px; font-size:13px; cursor:pointer; font-family:inherit; margin-top:4px;
+  }
+  #intro button:hover { background:#2e2e3e; }
+
+  #hint {
+    position:fixed; bottom:16px; left:50%; transform:translateX(-50%); z-index:15;
+    font-size:11.5px; color:var(--ink-dim); background:rgba(28,28,37,.85);
+    padding:6px 16px; border-radius:16px; border:1px solid var(--line);
+    pointer-events:none; transition:opacity .4s;
+  }
+  #qbtn {
+    position:fixed; bottom:16px; right:18px; z-index:15;
+    background:rgba(255,216,102,.08); color:var(--question); border:1px solid rgba(255,216,102,.35);
+    border-radius:20px; padding:8px 18px; font-size:12.5px; cursor:pointer; font-family:inherit;
+  }
+  #qbtn:hover { background:rgba(255,216,102,.15); }
+  @media (max-width:700px){
+    #legend { display:none; }
+    #intro { width:auto; right:22px; }
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<header>
+  <h1><a href="https://www.filmslop.com" target="_blank" rel="noopener" style="color:inherit;text-decoration:none;border-bottom:1px solid #56566b">FILMSLOP&nbsp;↗</a> <span>/ a map of Ali, 2023–2026</span></h1>
+  <div class="modes">
+    <button id="m-graph" class="active">Constellation</button>
+    <button id="m-time">Timeline</button>
+  </div>
+  <div id="legend"></div>
+</header>
+
+<div id="intro">
+  <h2>How to read this map</h2>
+  <p>Twenty-six essays, reviews, and interviews — every piece currently live on FilmSlop that carries your voice — plus the people who appear in them, the six currents they keep returning to, and the questions the writing circles but never quite says out loud.</p>
+  <p><b>Click any node.</b> Lines between essays are echoes: a phrase, a confession, a wound that resurfaces months later under a different film. Gold diamonds are open questions. Dashed nodes are the Anonymous byline — handled here as a question, not a claim.</p>
+  <div class="arc">
+    The arc, compressed: <b>2024</b> — confession arrives masked or displaced: an anonymous essay about a suicide, a bylined one about a corporate job, solidarity voiced through an editorial "we." <b>2025</b> — the losses get names. Tiger dies and grief moves into the byline; MIFF gives belonging a location. <b>2026</b> — the first person fully arrives: "we deserve to tell our own stories," interviews that double as self-examinations, and a new fear — not of being seen, but of being sanded down.
+  </div>
+  <p>Switch to <b>Timeline</b> to watch the evolution left to right.</p>
+  <button onclick="document.getElementById('intro').style.display='none'">Enter the map</button>
+</div>
+
+<div id="panel">
+  <div class="ph">
+    <div class="swatch" id="pswatch"></div>
+    <h2 id="ptitle"></h2>
+    <button onclick="closePanel()">×</button>
+  </div>
+  <div id="pbody"></div>
+</div>
+
+<div id="hint">drag to pan · scroll to zoom · click a node to open it</div>
+<button id="qbtn">✦ The five questions</button>
+
+<script>
+"use strict";
+/* ============================ DATA ============================ */
+const C = {
+  grief:"#d08bd6", faith:"#4fc1a6", palestine:"#e0655f", corporate:"#7a8aa6",
+  algorithm:"#e6b450", community:"#5ca9e6", anon:"#8d93a0", person:"#d8cfae", question:"#ffd866"
+};
+const CLUSTER_NAMES = {
+  grief:"Grief & What Love Does", faith:"Faith & Belonging", palestine:"Palestine & Justice",
+  corporate:"The Double Life", algorithm:"The Critic vs. the Algorithm", community:"Community & Being Seen"
+};
+
+const NODES = [
+/* ---- THEME HUBS ---- */
+{ id:"th-grief", type:"theme", cluster:"grief", label:"Grief & What\nLove Does",
+  summary:"The deepest current on the site. It starts with a cat, but it was never only about the cat. Across three years the grief writing moves from anticipation (Kedi, 2024) to raw eulogy (Kedi, 2025) to something metabolized — humor and borrowed cats (Sheep Detectives, 2026). The heaviest human grief in this constellation appears under the Anonymous byline.",
+  question:"The grief essays define grief as 'what love does when it has nowhere left to go.' Where is yours going now?" },
+{ id:"th-faith", type:"theme", cluster:"faith", label:"Faith &\nBelonging",
+  summary:"Islam appears in the writing as practice, not performance: a juz a day, fasting, 'Ramadan Brain' by day eleven. The vulnerability here is about rooms — feeling inadequate in conservative Muslim spaces, anthropologized in progressive ones, surveilled in both. MIFF 2025 is the breakthrough essay: the first room where the performing stops." },
+{ id:"th-palestine", type:"theme", cluster:"palestine", label:"Palestine\n& Justice",
+  summary:"The political spine. The pattern is consistent: exhaustion and powerlessness converted into the one form of agency available — reclaiming narratives and platforming artists." },
+{ id:"th-corporate", type:"theme", cluster:"corporate", label:"The Double\nLife",
+  summary:"One essay carries this whole thread, and it is one of the most exposed things on the site: 'I've been the consultant before.' The corporate self — Teams, Excel, decks, 'vampiric' tasks — written about the way other people write about estranged family. FilmSlop is explicitly framed as the counterweight that keeps that self from resurfacing." },
+{ id:"th-algorithm", type:"theme", cluster:"algorithm", label:"The Critic vs.\nthe Algorithm",
+  summary:"The 2026 preoccupation. It starts as a manifesto (Redefining Slop: 'criticism that prioritizes the vulnerability of the author over the optimization of the algorithm') and becomes increasingly personal — fear of access addiction, fear of becoming the discourse, and the repeated phrase 'sand down your voice,' which is the closest the writing comes to naming its own existential threat." },
+{ id:"th-community", type:"theme", cluster:"community", label:"Community &\nBeing Seen",
+  summary:"The quiet achievement the essays undersell: Ali built the room he was looking for. FilmSlop publishes other people's most vulnerable essays — suicide, transition, abuse, heartbreak — under an editorial ethos he wrote. The belonging essays (MIFF, Carol Day) are about finding sanctuaries; the site itself is the sanctuary he made for everyone else." },
+
+/* ---- ALI ARTICLES ---- */
+{ id:"kedi-blessing", type:"article", cluster:"grief", t:2024.60, date:"Aug 2024", label:"Kedi:\nEvery Cat a Blessing", film:"Kedi (2016)", w:4,
+  url:"https://www.filmslop.com/reviews/o6ve3igmv98h8x431psq4vyqw5stxz",
+  summary:"Written while Tiger was alive — fourteen years old, time visibly running out. A 24-hour Istanbul layover in 2023 spent hunting for the film's street cats becomes a meditation on borrowed time.",
+  reveals:["Found Tiger as a stray in the backyard at age ten; he converted a no-pets family","Istanbul layover, summer 2023, navigating by gesture through the language barrier","An indoor person dragged outside by a cat — the joke hiding the gratitude"],
+  quote:"I'm reminded every day of how lucky I am to have time left with Tiger.",
+  question:"You wrote the goodbye a year before you had to. Did it help when the time came — or did 'thinking about death and actually facing it' stay entirely different things, like you later admitted?" },
+{ id:"kedi-eulogy", type:"article", cluster:"grief", t:2025.69, date:"Sept 2025", label:"Kedi: A Eulogy\nfor Tiger", film:"Kedi (2016) — revisited", w:5,
+  url:"https://www.filmslop.com/reviews/kedi",
+  summary:"Written the week Tiger died, fifteen years after Ali found him. The same film, reviewed twice across the line that divides anticipating a loss from living inside it. It credits Tiger as the reason FilmSlop exists.",
+  reveals:["Tiger died the week of publication, Sept 2025","The 2 AM hair-licking, the paw signals, the laptop attacks — ritual rendered as inventory","'He's the reason FilmSlop exists' — one of three origin stories on the site"],
+  quote:"Thinking about death and actually facing it are entirely different things.",
+  question:"Eight months later you told Sophy Romvari this piece was 'honest but guarded.' What did the guard keep out?" },
+{ id:"sheep-detectives", type:"article", cluster:"grief", t:2026.33, date:"Apr 2026", label:"The Sheep\nDetectives", film:"The Sheep Detectives", w:4,
+  url:"https://www.filmslop.com/reviews/sheep-detectives",
+  summary:"A silly animated murder mystery ambushes him with a flock in denial about their shepherd's death. The essay digresses — deliberately, beautifully — into all the animals in his life now: every one of them borrowed.",
+  reveals:["Post-Tiger, the animal love is redirected: catsitting Sam's cats Alexander and Root Beer Float, Churu treats in hand","His brother adopted two cats","A hike at Coyote Point two years ago; a stranger's dog he privately named Mildred","Grief present but integrated — humor and sorrow in the same sentence"],
+  quote:"Grief is what love does when it has nowhere left to go.",
+  question:"Every animal in this essay belongs to someone else. Is that a waystation or a destination?" },
+{ id:"ramadan", type:"article", cluster:"faith", t:2025.14, date:"Feb–Mar (Ramadan), ~2025", label:"Ramadan\nThrough Film", film:"30 films · 30 juz", w:4,
+  url:"https://www.filmslop.com/features/ramadan",
+  summary:"A devotional project: one juz of the Quran paired with one film, every day of Ramadan. Cinema treated as a companion to scripture — and Islam defined, plainly, as kindness or nothing.",
+  reveals:["26 years old at writing; raised in the faith yet 'still a complete beginner'","Fasting, daily reading, 'Ramadan Brain' fatigue admitted by Juz 11","Palestine grief surfaces even here: 'people with a conscience going a little insane'","Self-deprecation as devotion: admits the Paddington 2 pairing is a stretch"],
+  quote:"If you pray five times a day and fast Ramadan without being a kind person, then you have missed the point.",
+  question:"This is faith as private practice. Is the humility ('a complete beginner') the truest sentence on the whole site?" },
+{ id:"miff", type:"article", cluster:"faith", t:2025.79, date:"Oct 2025", label:"MIFF 2025:\nA Retrospective", film:"Muslim International Film Festival, Toronto", w:5,
+  url:"https://www.filmslop.com/features/miff2025-a-retrospective",
+  summary:"After three years of selecting films remotely for a festival he'd never attended, Ali flies to Toronto and walks into the first room where he doesn't have to perform any version of himself. The most unguarded identity essay on the site.",
+  reveals:["Three years of volunteer film selection from San Francisco, with 'a lovely team of Canadians' known only through screens","'Perpetually inadequate' in conservative Muslim spaces; treated as 'anthropology' in non-Muslim ones; 'liberal surveillance' in progressive ones","Years spent in 'a shapeshifting limbo, compartmentalized pieces of myself depending on the room'"],
+  quote:"MIFF is a one of a kind space where Muslims can stop performing their humanity for others and simply live it.",
+  question:"You found one room where the gaze is refused — and it's in another country, one week a year. What would it take to build that room where you live?" },
+{ id:"presidents-cake", type:"article", cluster:"palestine", t:2026.08, date:"Jan 2026", label:"The President's\nCake", film:"The President's Cake (Hasan Hadi)", w:4,
+  url:"https://www.filmslop.com/reviews/the-presidents-cake-review",
+  summary:"A sanctions-era Iraqi film, told from within rather than translated for the West — and the review becomes the thing he's been waiting his whole life to say. The 'I' dissolves into 'we' almost immediately.",
+  reveals:["'Candidly, I am not used to being in an American movie theater and watching a film about the Middle East that feels as though it comes from within'","The lead emotion walking out: relief. Comfort that the film simply exists","First-person-plural identity claimed in print: 'stories that come from us and stay with us'"],
+  quote:"We deserve to tell our own stories without having to make them smaller or softer or more digestible first.",
+  question:"That sentence is also about you and this website. When does FilmSlop publish your story un-shrunk?" },
+{ id:"warfare", type:"article", cluster:"palestine", t:2025.28, date:"Apr 2025", label:"Warfare", film:"Warfare (Garland/Mendoza)", w:3,
+  url:"https://www.filmslop.com/reviews/warfare-review",
+  summary:"Technical admiration strained by moral objection: a war film where Iraqi suffering exists off-screen so American suffering can be centered. A former Garland admirer files for divorce.",
+  reveals:["The conflict is internal and stated: the veteran's right to his story vs. the ideology it serves","Names American complicity plainly — and includes himself in it"],
+  quote:"We are more than capable of acknowledging our complicity without making ourselves the center.",
+  question:"You demand de-centering from American films. Your own essays de-center you constantly — 'I' becoming 'we.' Same instinct, or different ones?" },
+{ id:"kneecap", type:"article", cluster:"palestine", t:2024.62, date:"Aug 2024", label:"Kneecap", film:"Kneecap (2024)", w:3,
+  url:"https://www.filmslop.com/reviews/kneecap",
+  summary:"An Irish-language rap biopic read as a manual for cultural survival — and then deliberately turned into a platform: the review spawned two interviews with Palestinian musicians.",
+  reveals:["His credo on activism, disguised as film analysis: ideology alone is not enough; the fight needs people worth fighting for","The editorial move is the disclosure — review as Trojan horse for solidarity"],
+  quote:"When you are oppressed, your existence is resistance.",
+  question:"In 2024 you platformed others' resistance through an editorial 'we.' By 2026 you were writing 'we deserve to tell our own stories.' What changed?" },
+{ id:"evil", type:"article", cluster:"corporate", t:2024.45, date:"Jun 2024", label:"Evil Does\nNot Exist", film:"Evil Does Not Exist (Hamaguchi)", w:5,
+  url:"https://www.filmslop.com/reviews/evil-does-not-exist",
+  summary:"A thirty-second scene — a detached corporate consultant on a video call — detonates into the site's most direct occupational confession. He writes about his job the way other contributors write about family trauma.",
+  reveals:["'I do not like being asked what I do for work' — the double life named","'I've been the consultant before' — complicity admitted, not implied","Teams, Excel, PowerPoint rendered as 'vampiric... vacuuming up slithers of my humanity'","The vow: it's possible to thrive in the career and stay grounded — cinema as the tether"],
+  quote:"A reminder of who I once was and of who I must never allow to resurface.",
+  question:"Two years on: is the consultant still safely buried, or does he commute in with you every morning?" },
+{ id:"redefining-slop", type:"article", cluster:"algorithm", t:2024.96, date:"Dec 2024", label:"Redefining\nSlop", film:"On 'slop,' Word of the Year", w:4,
+  url:"https://www.filmslop.com/features/filmslop",
+  summary:"The founding manifesto, written when the dictionary stole the site's name: FilmSlop chose 'slop' to mean messy human film love three years before it meant AI sludge. Criticism as autobiography, stated as doctrine.",
+  reveals:["Co-founded the site with George Iskander circa 2021–22 out of frustration with consensus-riding discourse","The core belief: 'You can learn more about a person by how art impacts them than through almost any other form of conversation'","Millennial–Gen Z cusp; jokes as load-bearing structure"],
+  quote:"The most radical thing you can be is messy and human and alive.",
+  question:"The manifesto promises 'the vulnerability of the author.' This map suggests the author rations his. Does the doctrine apply to its writer?" },
+{ id:"obsession", type:"article", cluster:"algorithm", t:2026.41, date:"May 2026", label:"Obsession &\nthe Loud Room", film:"Obsession (2025)", w:4,
+  url:"https://www.filmslop.com/features/obsession",
+  summary:"He disliked the film everyone was 'insane over' — and instead of reviewing it, wrote about the loneliness of dissent in a discourse culture that rewards being loud over being right.",
+  reveals:["Felt genuinely alone in his opinion until one critic's review 'broke through'","Friend Sean's rules for film Twitter; an admired friend he disagreed with and it mattered","Letterboxd used for bits, not takes — the public self kept jokey on purpose"],
+  quote:"Its loudness mistakes volume for effectiveness — and dissent starts to feel like a confession.",
+  question:"You needed a stranger's review to feel less alone about a movie. Where do you take the bigger dissents?" },
+{ id:"mile-end", type:"article", cluster:"algorithm", t:2026.30, date:"Apr 2026", label:"Mile End Kicks &\nthe Purity of Writing", film:"Mile End Kicks (Levack)", w:5,
+  url:"https://www.filmslop.com/reviews/mile-end-kicks-review",
+  summary:"A young critic in the film lets her book gather dust while life distracts her — and Ali prosecutes himself: the press badges, the festival access, the talking-about-FilmSlop instead of working on it. And one devastating sentence about grief.",
+  reveals:["'Using the death of someone I loved to justify staying small' — the loved one never named","'I was getting a little addicted to the access' — Toronto, Montreal, SXSW badges as temptation","'I want to be in the band. I started the band.'","Notably silent where the film is loudest: Grace's romances get analysis, his own get nothing"],
+  quote:"I started cutting corners because I'd learned I could.",
+  question:"'The death of someone I loved' — Tiger doesn't fit that sentence. Who does?" },
+{ id:"ehrlich", type:"article", cluster:"algorithm", t:2025.13, date:"Feb 2025", label:"David Ehrlich\ninterview", film:"On criticism itself", w:2,
+  url:"https://www.filmslop.com/interviews/interview-with-david-ehrlich",
+  summary:"Student interviews teacher: a major working critic on surviving the algorithm. The questions reveal the asker — AI anxiety, Palestine, criticism as 'a prompt to bring something of yourself.'",
+  reveals:["The access itself is the disclosure: FilmSlop now lands interviews with critics he grew up reading","His critical lineage, made explicit"],
+  quote:"(Ehrlich, kept like a talisman:) The movie is a prompt to bring something of yourself.",
+  question:"You collect older critics' definitions of criticism. When do you write your own?" },
+{ id:"goldman", type:"article", cluster:"algorithm", t:2026.34, date:"May 2026", label:"Russell Goldman\non 'Sender'", film:"Sender", w:4,
+  url:"https://www.filmslop.com/interviews/russell-goldman",
+  summary:"A peer interview that becomes a mirror: two writers who spent years producing copy in other people's voices, bonding over the moment they stopped.",
+  reveals:["'The freelance work, the bylines, the pieces that belonged to someone else's idea of what criticism should be' — a past not mentioned anywhere else","'You learned to write toward the algorithm, to sand down your instincts until the copy was clean and accessible and could have been written by anyone'"],
+  quote:"Goldman got away with something truly personal. I am proud to be one of them.",
+  question:"'Sand down' appears twice in your 2026 writing. What's the thing you're most afraid the sanding would take?" },
+{ id:"bechdel", type:"article", cluster:"algorithm", t:2026.40, date:"May 2026", label:"The Bechdel Cast\nat 10", film:"The Bechdel Cast podcast", w:4,
+  url:"https://www.filmslop.com/interviews/the-bechdel-cast",
+  summary:"He interviews his own origin story: the feminist film podcast he calls his 'North Star.' Halfway through, the questions stop being about them and start being about whether FilmSlop can survive with its soul intact.",
+  reveals:["His first Letterboxd review, quoted against himself: 'doesn't pass the bechdel test' — self-deprecation as autobiography","'Running a publication today means constantly fighting the urge to sand down your own voice'","'To survive in digital media right now feels like slowly abandoning your humanity to satisfy an algorithm'"],
+  quote:"Their approach remains my North Star.",
+  question:"Ten years from now someone interviews you at FilmSlop's anniversary. What do you hope they thank you for?" },
+{ id:"sara-robin", type:"article", cluster:"algorithm", t:2026.19, date:"Mar 2026", label:"Sara Robin on\nAttention", film:"Your Attention Please (doc)", w:3,
+  url:"https://www.filmslop.com/interviews/interview-with-sara-robin",
+  summary:"Third panel of the 2026 attention triptych: a documentary about algorithmic fragmentation, covered by a man who counts himself among the fragmented.",
+  reveals:["'What happened to her is happening to everyone' — the 'everyone' includes the writer","The crisis framed as personal, not abstract: 'whether any of us can actually do anything about it'"],
+  quote:"We're living inside systems designed to fracture attention and monetize our inability to think clearly.",
+  question:"The day job optimizes engagement; the night job mourns what engagement optimization did to us. How long can both be true?" },
+{ id:"carol", type:"article", cluster:"community", t:2026.03, date:"Jan 2026", label:"Carol Day at\nFrameline", film:"Carol (2015) · Todd Haynes", w:3,
+  url:"https://www.filmslop.com/features/carol",
+  summary:"On-the-ground reporting from a queer film sanctuary in San Francisco, where a projector failure turns a screening into communion. The reporter writes 'we' the whole way through.",
+  reveals:["Press access now real: Todd Haynes and Charles Melton interviewed in person","Bay Area community membership written as lived, not observed","'We sat in the dark, cheered for a film we couldn't see' — belonging as the story"],
+  quote:"One decade later, it feels as if we are living within the film rather than outside it.",
+  question:"MIFF and Carol Day: two sanctuaries in three months of writing. Are you collecting rooms where the gaze is refused — and is FilmSlop the third?" },
+{ id:"watermelon", type:"article", cluster:"palestine", t:2025.31, date:"Apr 2025", label:"Watermelon\nPictures", film:"Badie Ali interview", w:3,
+  url:"https://www.filmslop.com/interviews/watermelon-pictures",
+  summary:"An interview with the co-founder of America's only Palestinian-led distributor — whose confessed guilt ('I'm complicit to what's happening to my people... my biggest fear is that we're not doing enough') mirrors, word for word, the register of Ali's own political essays.",
+  reveals:["The subject choice is the self-portrait: institution-builders who convert guilt into infrastructure","Empathy sharpest exactly where his own wound is"],
+  quote:"(Badie Ali, but it could be the interviewer:) My biggest fear is that we're not doing enough.",
+  question:"You keep interviewing people who built institutions out of their guilt. FilmSlop is yours. Do you let it count?" },
+{ id:"phay", type:"article", cluster:"palestine", t:2024.70, date:"Sep 2024", label:"Phay\n(Palestinian rapper)", film:"Music interview, via Kneecap", w:2,
+  url:"https://www.filmslop.com/interviews/interview-with-phay",
+  summary:"The Kneecap review converted into a platform: an Atlanta rapper with roots in Jenin, given the mic. Ali stays entirely behind the editorial 'we.'",
+  reveals:["Solidarity enacted, not described — the 2024 mode","'Simply existing can be an act of resistance' — his closing, not hers"],
+  quote:"From the streets of Palestine to studios in Atlanta, the global spirit of resistance persists.",
+  question:"In 2024 you gave others the mic and vanished. Would 2026-you take one verse?" },
+{ id:"lubany", type:"article", cluster:"palestine", t:2024.78, date:"Oct 2024", label:"Lana Lubany\n(Palestinian singer)", film:"Music interview, via Kneecap", w:2,
+  url:"https://www.filmslop.com/interviews/interview-with-palestinian-singer-lana-lubany",
+  summary:"Second seat at the table: a singer who refuses to choose between English and Arabic. One parenthetical slips past the editorial guard.",
+  reveals:["'(As if the essence of being Palestinian could ever be limited to a single genre or language)' — the bicultural editor briefly audible","Songs that 'create spaces where people who feel split between cultures can find belonging' — description as self-description"],
+  quote:"Her songs are a rejection of the expectation to choose one side over the other.",
+  question:"'Split between cultures, finding belonging' — you wrote that about her music. Were you describing what you wanted for yourself?" },
+{ id:"sriram", type:"article", cluster:"community", t:2026.07, date:"Jan 2026", label:"Annapurna Sriram\non 'Fucktoys'", film:"Fucktoys (SXSW 2025)", w:1,
+  url:"https://www.filmslop.com/interviews/annapurnasriram",
+  summary:"An artist who refused Hollywood's pigeonhole and made the uncompromised thing. No first person from Ali at all — but the pattern of who he chooses to amplify is its own data.",
+  reveals:["Drawn, again, to multi-hyphenates who kept their voice unsanded","'The particular exhaustion of being young and broke in late-stage capitalism' — the one authored flash"],
+  quote:"(The pattern speaks: every interviewee refused to compromise their voice.)" },
+{ id:"romvari", type:"article", cluster:"grief", t:2026.37, date:"May 2026", label:"Sophy Romvari\non 'Blue Heron'", film:"Blue Heron", w:5,
+  url:"https://www.filmslop.com/interviews/sophy-romvari",
+  summary:"Ostensibly an interview about a filmmaker's autobiographical debut. Actually a craft consultation about his own guardedness — he asks her how to put yourself in the work without bleeding on it, and admits the Tiger eulogy held back.",
+  reveals:["'When I wrote about my cat Tiger dying through Kedi, my piece was honest but guarded' — the only meta-confession on the site","'Where is the writer in the room? How does this piece of art explain my own life?' — his criticism philosophy, in two questions","'The hour was enough to shift how I think about my own practice and to show me how early I still am'"],
+  quote:"I have always consumed movies as a vessel for understanding lived experience.",
+  question:"You asked her how to write personal work with the right distance. What's the piece you're rehearsing for?" },
+
+/* ---- ANONYMOUS CLUSTER ---- */
+{ id:"anon-ilm", type:"anon", cluster:"grief", t:2024.27, date:"Apr 2024 · byline: Anonymous", label:"I Like Movies\n(Anonymous)", film:"I Like Movies (Levack)", w:5,
+  url:"https://www.filmslop.com/reviews/ilikemovies",
+  summary:"The heaviest essay on the site, published under no name: a college RA whose resident — 'Bill' — died by suicide a month after the author helped him through depression. Years of guilt, isolation, weaponized grief. The author says this recognition is why they started writing seriously, and created FilmSlop.",
+  reveals:["Junior-year RA; late-night mentorship; 'His death broke me'","'My friends reached out, but I pushed them away'","The essay claims FilmSlop's founding — a third origin story","Whether this is Ali is presented here as a question, not a fact. The details rhyme; the mask is the point."],
+  quote:"Lawrence called me out on my worst habits and forced me to grow up... That's why I like movies.",
+  question:"If this is yours: 'Mile End Kicks' confessed to 'using the death of someone I loved to justify staying small' — under your own name, two years later. Was that this essay, finally walking toward the byline?" },
+{ id:"anon-hal", type:"anon", cluster:"grief", t:2025.10, date:"Feb 2025 · byline: Anonymous", label:"Hal & Harper\n(Anonymous)", film:"Hal & Harper (Raiff)", w:4,
+  url:"https://www.filmslop.com/reviews/hal-and-harper-review",
+  summary:"Grief and false maturity after early exposure to death: a high-pressure high school marked by academic suicides, being 'the therapist friend' at fifteen, and a college friend's suicide. Same anonymous account as the others.",
+  reveals:["Becoming the caretaker as a survival identity — competence as armor, again","Maturity described as something grief forces, not grants"],
+  quote:"Time fractures the moment their childhood does.",
+  question:"'The therapist friend at fifteen.' Who is allowed to be yours?" },
+{ id:"anon-hamnet", type:"anon", cluster:"grief", t:2025.86, date:"Nov 2025 · byline: Anonymous", label:"Hamnet\n(Anonymous)", film:"Hamnet (Zhao)", w:5,
+  url:"https://www.filmslop.com/reviews/hamnet-review",
+  summary:"Published two months after Tiger died: a confession of grief avoidance — multiple jobs, no time off, 'my LinkedIn says that I am a manager,' the fear that feeling fully means falling apart. The Anonymous account's most present-tense essay.",
+  reveals:["'I've gotten pretty good at holding it together' — work as load-bearing armor","Mentions losing people close to them, and a cat","Fears being a burden; fears collapse; chose anonymity for exactly this one"],
+  quote:"If I let myself feel the full weight of everything, I'll fall apart.",
+  question:"The bylined Ali wrote a eulogy; the anonymous one wrote the truth about not coping. Why do they have to be two different writers?" },
+{ id:"anon-stm", type:"anon", cluster:"community", t:2023.62, date:"Aug 2023 · byline: Anonymous", label:"She's the Man\n(Anonymous)", film:"She's the Man (2006)", w:2,
+  url:"https://www.filmslop.com/reviews/b1vsnzw21jfcs9ttee4d3b24tp8bze",
+  summary:"The fourth essay on the shared Anonymous account — a transmasculine reading of She's the Man whose biographical details (1.5 years into transition, set PA work) do not match the other three. Evidence that Anonymous is a house mask worn by more than one writer, not a single person.",
+  reveals:["Included for honesty: this node is why the map treats the Anonymous cluster as a question","What it proves regardless: FilmSlop deliberately built a place where the most exposed essays can be published nameless"],
+  quote:"(The mask is shared. That was the design.)",
+  question:"You built an anonymity door into your own publication. Did you build it for your writers — or for yourself first?" },
+
+/* ---- PEOPLE ---- */
+{ id:"p-tiger", type:"person", cluster:"grief", label:"Tiger\n(2010–2025)",
+  summary:"Found as a stray in the backyard when Ali was ten; died fifteen years later, the week of the eulogy. Converted a no-pets family. Credited in print as the reason FilmSlop exists. The single most-loved figure in the entire body of writing.",
+  question:"Fifteen years is most of a life so far. What did Tiger teach that the essays haven't said yet?" },
+{ id:"p-george", type:"person", cluster:"community", label:"George Iskander\n(co-founder)",
+  summary:"The friend FilmSlop was started with, circa 2021–22. A physics PhD student and Coptic Christian who writes the site's Alexandria-nostalgia and faith-from-the-Christian-side essays — the structural counterpart to Ali's Muslim-belonging thread. Two faiths, one Egypt, one website.",
+  question:"The site's two founders write about the same homeland from two faiths and never in the same essay. Have you two ever written one together?" },
+{ id:"p-sam", type:"person", cluster:"grief", label:"Sam, Alexander &\nRoot Beer Float",
+  summary:"The friend whose two cats became Ali's post-Tiger animal family: Alexander (hisses, slowly warming) and Root Beer Float (instant love). Catsitting with Churu treats as a grief practice nobody calls a grief practice." },
+{ id:"p-family", type:"person", cluster:"grief", label:"Family\n(parents · brother)",
+  summary:"Present but lightly drawn: parents converted into pet people by a stray; a Muslim upbringing referenced with warmth; a brother who adopted two cats. The family appears almost exclusively through animals and faith — never conflict, never detail.",
+  question:"The contributors write about their mothers and fathers by name. Yours appear only in the background of cat stories. Protection, privacy, or distance?" },
+{ id:"p-sean", type:"person", cluster:"community", label:"Sean & the\nadmired friend",
+  summary:"Sean: the friend with rules about film-Twitter discourse. Unnamed: a friend whose taste Ali admires, with whom he disagreed about Obsession — and the disagreement mattered enough to write around. The social fabric of the 2026 essays." },
+{ id:"p-miff", type:"person", cluster:"faith", label:"The MIFF team\n(Toronto)",
+  summary:"Three years of colleagueship conducted entirely through screens — 'a lovely team of Canadians' — until Toronto 2025 made it physical. Abdul Muqeet and the selection committee: the community that proved the room he needed could exist." },
+{ id:"p-contributors", type:"person", cluster:"community", label:"The contributors\n(the chorus)",
+  summary:"Eman, Huda, Caleb, Maggie, Katie, Luis, Audrey, Jasmin, and more. They publish the site's rawest essays — suicide, transition, abuse, faith-loss, heartbreak — inside a confessional space Ali co-built and edits. His vulnerability is rationed; the room he made for everyone else's is not. That asymmetry might be the most revealing fact on this map." },
+
+/* ---- QUESTIONS ---- */
+{ id:"q-origins", type:"question", cluster:"community", label:"✦ Three origin\nstories",
+  summary:"FilmSlop has three founding myths in print: frustration with discourse, written with George (Redefining Slop). A cat, 'the reason FilmSlop exists' (the eulogy). And — if the mask fits — a resident named Bill, whose death taught the anonymous author why they like movies. None contradict each other. Together they say the site was built as a place to put love and guilt that had nowhere else to go.",
+  question:"Which origin story do you tell strangers? Which one do you tell yourself?" },
+{ id:"q-mask", type:"question", cluster:"grief", label:"✦ The vulnerability\ngradient",
+  summary:"Mapped across every byline, there is a strict hierarchy of what gets a name: animal grief — full byline. Political anger — byline. Corporate shame — byline, carefully unnamed employer. Human grief, suicide, not-coping — Anonymous. Romance — total silence. The writing gets braver every year, but the gradient has never been broken.",
+  question:"What would the first bylined essay about a human loss cost you? And what is staying silent costing instead?" },
+{ id:"q-romance", type:"question", cluster:"community", label:"✦ The silence\naround romance",
+  summary:"FilmSlop publishes other people's breakup memoirs, dating-app laments, and love letters. Across ~26 pieces of Ali's own writing: nothing. Even Mile End Kicks — a film whose plot is romantic distraction — gets mapped onto grief and career instead. The most disciplined omission in the corpus.",
+  question:"Is romance absent from the writing because it's absent from the life, too sacred to spend, or the one vulnerability with no safe distance yet?" },
+{ id:"q-consultant", type:"question", cluster:"corporate", label:"✦ The consultant\nin the mirror",
+  summary:"'I've been the consultant before... a reminder of who I once was and of who I must never allow to resurface.' Written June 2024, with a vow: thrive in the career and stay grounded. Since then the AI skepticism has only sharpened (Bechdel Cast, Sara Robin) — while the career has presumably kept being the career.",
+  question:"The 2024 essay said 'maybe, one day' about leaving. Is the vow holding — or is FilmSlop quietly becoming the exit plan?" },
+{ id:"q-sanddown", type:"question", cluster:"algorithm", label:"✦ 'Sand down'",
+  summary:"The phrase appears twice in 2026, once about his freelance past, once about running the publication: sanding down your voice until the copy 'could have been written by anyone.' For a writer whose whole doctrine is that the person behind the review IS the review, this is the named nightmare: not failure, but anonymization by increments.",
+  question:"If every algorithm vanished tomorrow and no one was watching — what's the first thing you'd write?" }
+];
+
+const LINKS = [
+  /* theme membership */
+  ["kedi-blessing","th-grief"],["kedi-eulogy","th-grief"],["sheep-detectives","th-grief"],["romvari","th-grief"],
+  ["ramadan","th-faith"],["miff","th-faith"],
+  ["presidents-cake","th-palestine"],["warfare","th-palestine"],["kneecap","th-palestine"],["watermelon","th-palestine"],["phay","th-palestine"],["lubany","th-palestine"],
+  ["evil","th-corporate"],
+  ["redefining-slop","th-algorithm"],["obsession","th-algorithm"],["mile-end","th-algorithm"],["ehrlich","th-algorithm"],["goldman","th-algorithm"],["bechdel","th-algorithm"],["sara-robin","th-algorithm"],
+  ["carol","th-community"],["sriram","th-community"],["miff","th-community"],["obsession","th-community"],
+  ["anon-ilm","th-grief"],["anon-hal","th-grief"],["anon-hamnet","th-grief"],["anon-stm","th-community"],
+  ["presidents-cake","th-faith"],["anon-hamnet","th-corporate"],
+  /* echoes (labeled) */
+  ["kedi-blessing","kedi-eulogy","the same film, before and after"],
+  ["kedi-eulogy","sheep-detectives","grief metabolized into humor"],
+  ["kedi-eulogy","anon-hamnet","two months later: 'lost a cat'"],
+  ["anon-ilm","mile-end","'staying small' — confessed again, bylined"],
+  ["anon-ilm","anon-hal","a college suicide, twice told"],
+  ["romvari","kedi-eulogy","'honest but guarded'"],
+  ["goldman","bechdel","'sand down your voice'"],
+  ["redefining-slop","obsession","manifesto, then the lived test"],
+  ["kneecap","phay","review turned platform"],
+  ["phay","lubany","second seat at the table"],
+  ["warfare","presidents-cake","erasure → seen from within"],
+  ["miff","carol","two sanctuaries in three months"],
+  ["ramadan","miff","private devotion → public belonging"],
+  ["evil","anon-hamnet","work as armor"],
+  ["ehrlich","bechdel","interviewing the lineage"],
+  ["sara-robin","redefining-slop","the attention crisis, named"],
+  ["mile-end","obsession","fear of becoming the discourse"],
+  ["sriram","goldman","voices that refused sanding"],
+  ["watermelon","warfare","guilt converted to infrastructure"],
+  ["presidents-cake","miff","'we deserve to tell our own stories'"],
+  /* people */
+  ["p-tiger","kedi-blessing"],["p-tiger","kedi-eulogy"],
+  ["p-george","redefining-slop"],["p-george","th-community"],
+  ["p-sam","sheep-detectives"],
+  ["p-family","sheep-detectives"],["p-family","kedi-blessing"],["p-family","ramadan"],
+  ["p-sean","obsession"],
+  ["p-miff","miff"],
+  ["p-contributors","th-community"],["p-contributors","anon-stm"],
+  /* questions */
+  ["q-origins","kedi-eulogy"],["q-origins","anon-ilm"],["q-origins","redefining-slop"],
+  ["q-mask","anon-hamnet"],["q-mask","anon-ilm"],["q-mask","kedi-eulogy"],
+  ["q-romance","mile-end"],["q-romance","p-contributors"],
+  ["q-consultant","evil"],["q-consultant","sara-robin"],
+  ["q-sanddown","goldman"],["q-sanddown","bechdel"],["q-sanddown","redefining-slop"]
+];
+
+/* ============================ GRAPH ============================ */
+const canvas = document.getElementById("stage");
+const ctx = canvas.getContext("2d");
+let W=0, H=0, DPR=Math.min(window.devicePixelRatio||1, 2);
+function resize(){
+  W=innerWidth; H=innerHeight;
+  canvas.width=W*DPR; canvas.height=H*DPR;
+  canvas.style.width=W+"px"; canvas.style.height=H+"px";
+}
+resize(); addEventListener("resize", resize);
+
+const byId = {};
+NODES.forEach(n=>{ byId[n.id]=n; });
+const EDGES = LINKS.map(([a,b,label])=>({a:byId[a], b:byId[b], label:label||null}));
+NODES.forEach(n=>{ n.nbrs=new Set(); n.deg=0; });
+EDGES.forEach(e=>{ e.a.nbrs.add(e.b.id); e.b.nbrs.add(e.a.id); e.a.deg++; e.b.deg++; });
+
+/* cluster anchors arranged around center */
+const clusterOrder = ["grief","faith","community","algorithm","corporate","palestine"];
+function anchors(){
+  const cx=W*0.5, cy=H*0.52, R=Math.min(W,H)*0.33;
+  const out={};
+  clusterOrder.forEach((c,i)=>{
+    const ang = -Math.PI/2 + i*(Math.PI*2/clusterOrder.length);
+    out[c]={x:cx+Math.cos(ang)*R, y:cy+Math.sin(ang)*R};
+  });
+  return out;
+}
+/* initial positions near anchors */
+{
+  const A=anchors();
+  NODES.forEach((n,i)=>{
+    const a=A[n.cluster]||{x:W/2,y:H/2};
+    n.x=a.x+(Math.sin(i*12.9898)*43758.5453%1)*120-60;
+    n.y=a.y+(Math.sin(i*78.233)*12345.6789%1)*120-60;
+    n.vx=0; n.vy=0;
+  });
+}
+function radius(n){
+  if(n.type==="theme") return 26;
+  if(n.type==="question") return 13;
+  if(n.type==="person") return 9;
+  return 8+(n.w||2)*1.8;
+}
+function color(n){
+  if(n.type==="question") return C.question;
+  if(n.type==="person") return C.person;
+  if(n.type==="anon") return C.anon;
+  return C[n.cluster]||"#999";
+}
+
+/* view transform */
+let view={x:0,y:0,k:1};
+let mode="graph"; // or "time"
+let hoverN=null, selN=null, dragN=null;
+let panning=false, lastM=null, moved=false;
+
+const TMIN=2023.5, TMAX=2026.55;
+const rowOf = {grief:0, faith:1, palestine:2, corporate:3, algorithm:4, community:5};
+
+function tick(){
+  const A=anchors();
+  const isTime = mode==="time";
+  for(const n of NODES){
+    if(n===dragN) continue;
+    let fx=0, fy=0;
+    if(isTime){
+      if(n.t){
+        const tx = W*0.08 + (n.t-TMIN)/(TMAX-TMIN)*(W*0.84);
+        const ty = H*0.22 + (rowOf[n.cluster]??2.5)*(H*0.62/5);
+        fx += (tx-n.x)*0.12; fy += (ty-n.y)*0.12;
+      } else {
+        // undated nodes drift offstage
+        fx += (W*0.5-n.x)*0.001; fy += (H*1.6-n.y)*0.02;
+      }
+    } else {
+      const a=A[n.cluster]||{x:W/2,y:H/2};
+      const pull = n.type==="theme"?0.045:0.012;
+      fx += (a.x-n.x)*pull; fy += (a.y-n.y)*pull;
+      // repulsion
+      for(const m of NODES){
+        if(m===n) continue;
+        let dx=n.x-m.x, dy=n.y-m.y;
+        let d2=dx*dx+dy*dy;
+        if(d2<1) {d2=1; dx=Math.random()-0.5; dy=Math.random()-0.5;}
+        if(d2<260*260){
+          const d=Math.sqrt(d2);
+          const f=1900/(d2);
+          fx+=dx/d*f*9; fy+=dy/d*f*9;
+        }
+      }
+    }
+    n.fx=fx; n.fy=fy;
+  }
+  // springs
+  if(!isTime){
+    for(const e of EDGES){
+      const dx=e.b.x-e.a.x, dy=e.b.y-e.a.y;
+      const d=Math.sqrt(dx*dx+dy*dy)||1;
+      const rest = (e.a.type==="theme"||e.b.type==="theme") ? 130 : 110;
+      const f=(d-rest)*0.004;
+      const ux=dx/d, uy=dy/d;
+      if(e.a!==dragN){ e.a.fx+=ux*f*d*0.06; e.a.fy+=uy*f*d*0.06; }
+      if(e.b!==dragN){ e.b.fx-=ux*f*d*0.06; e.b.fy-=uy*f*d*0.06; }
+    }
+  }
+  for(const n of NODES){
+    if(n===dragN) continue;
+    n.vx=(n.vx+n.fx)*0.82; n.vy=(n.vy+n.fy)*0.82;
+    const sp=Math.sqrt(n.vx*n.vx+n.vy*n.vy);
+    if(sp>14){ n.vx*=14/sp; n.vy*=14/sp; }
+    n.x+=n.vx; n.y+=n.vy;
+  }
+}
+
+function draw(){
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  ctx.clearRect(0,0,W,H);
+  // subtle dot grid
+  ctx.fillStyle="rgba(255,255,255,0.025)";
+  const g=42*view.k, ox=(view.x%g+g)%g, oy=(view.y%g+g)%g;
+  for(let x=ox;x<W;x+=g) for(let y=oy;y<H;y+=g) ctx.fillRect(x,y,1.2,1.2);
+
+  ctx.translate(view.x,view.y); ctx.scale(view.k,view.k);
+
+  const focus = hoverN||selN;
+  const isTime = mode==="time";
+
+  // timeline axis
+  if(isTime){
+    ctx.strokeStyle="rgba(255,255,255,.07)"; ctx.lineWidth=1/view.k;
+    ctx.fillStyle="rgba(232,230,227,.4)";
+    ctx.font=`${12/view.k}px Avenir Next, sans-serif`; ctx.textAlign="center";
+    for(let yr=2024; yr<=2026; yr++){
+      const x=(W*0.08+(yr-TMIN)/(TMAX-TMIN)*(W*0.84-0));
+      const sx=(x-view.x)/1; // x already in world coords pre-transform? compute world directly:
+    }
+    // draw in world coordinates (since timeline targets were computed in screen-space at k=1, treat world=screen base)
+    for(let yr=2024; yr<=2027; yr++){
+      const wx=W*0.08+(yr-TMIN)/(TMAX-TMIN)*(W*0.84);
+      ctx.beginPath(); ctx.moveTo(wx,H*0.12); ctx.lineTo(wx,H*0.95); ctx.stroke();
+      ctx.fillText(String(yr), wx, H*0.105);
+    }
+    // row labels
+    ctx.textAlign="left"; ctx.fillStyle="rgba(232,230,227,.35)";
+    for(const c of clusterOrder){
+      const y=H*0.22+(rowOf[c])*(H*0.62/5);
+      ctx.fillStyle=color({type:"x",cluster:c})+"66";
+      ctx.fillText(CLUSTER_NAMES[c], W*0.012, y+4);
+    }
+  }
+
+  // edges
+  for(const e of EDGES){
+    if(isTime && (!e.a.t || !e.b.t)) continue;
+    const active = focus && (e.a===focus||e.b===focus);
+    const dimmed = focus && !active;
+    let alpha = dimmed?0.04:(active?0.55:0.13);
+    let col = "255,255,255";
+    if(e.label){ col="200,180,255"; if(!focus) alpha=0.2; }
+    if(e.a.type==="question"||e.b.type==="question"){ col="255,216,102"; if(!focus) alpha=0.15; }
+    ctx.strokeStyle=`rgba(${col},${alpha})`;
+    ctx.lineWidth=(active?1.6:1)/view.k;
+    if(e.a.type==="question"||e.b.type==="question") ctx.setLineDash([4/view.k,4/view.k]);
+    else ctx.setLineDash([]);
+    ctx.beginPath(); ctx.moveTo(e.a.x,e.a.y); ctx.lineTo(e.b.x,e.b.y); ctx.stroke();
+    ctx.setLineDash([]);
+    if(e.label && active){
+      const mx=(e.a.x+e.b.x)/2, my=(e.a.y+e.b.y)/2;
+      ctx.font=`italic ${11.5/view.k}px Avenir Next, sans-serif`;
+      const tw=ctx.measureText(e.label).width;
+      ctx.fillStyle="rgba(21,21,28,.88)";
+      ctx.fillRect(mx-tw/2-5/view.k, my-10/view.k, tw+10/view.k, 17/view.k);
+      ctx.fillStyle="rgba(225,210,255,.95)"; ctx.textAlign="center";
+      ctx.fillText(e.label, mx, my+3/view.k);
+    }
+  }
+
+  // nodes
+  for(const n of NODES){
+    if(isTime && !n.t && n.type!=="theme"){ continue; }
+    if(isTime && n.type==="theme") continue;
+    if(isTime && (n.type==="person")) continue;
+    if(isTime && n.type==="question") continue;
+    drawNode(n, focus);
+  }
+  if(!isTime){
+    // (themes/people/questions drawn already in loop above when not time)
+  }
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+}
+function drawNode(n, focus){
+  const r=radius(n);
+  const dimmed = focus && n!==focus && !focus.nbrs.has(n.id);
+  ctx.globalAlpha = dimmed?0.18:1;
+  const col=color(n);
+  if(n.type==="theme"){
+    ctx.beginPath(); ctx.arc(n.x,n.y,r,0,7);
+    ctx.fillStyle=col+"18"; ctx.fill();
+    ctx.lineWidth=1.5/view.k; ctx.strokeStyle=col+"cc"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(n.x,n.y,4,0,7); ctx.fillStyle=col; ctx.fill();
+  } else if(n.type==="question"){
+    ctx.save(); ctx.translate(n.x,n.y); ctx.rotate(Math.PI/4);
+    ctx.fillStyle="rgba(255,216,102,.13)";
+    ctx.strokeStyle=col; ctx.lineWidth=1.4/view.k;
+    ctx.beginPath(); ctx.rect(-r*0.78,-r*0.78,r*1.56,r*1.56); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  } else if(n.type==="anon"){
+    ctx.beginPath(); ctx.arc(n.x,n.y,r,0,7);
+    ctx.fillStyle="rgba(141,147,160,.14)"; ctx.fill();
+    ctx.setLineDash([3/view.k,3/view.k]);
+    ctx.strokeStyle=col; ctx.lineWidth=1.4/view.k; ctx.stroke();
+    ctx.setLineDash([]);
+  } else if(n.type==="person"){
+    ctx.beginPath(); ctx.arc(n.x,n.y,r,0,7);
+    ctx.fillStyle=col+"33"; ctx.fill();
+    ctx.strokeStyle=col+"bb"; ctx.lineWidth=1.2/view.k; ctx.stroke();
+  } else {
+    ctx.beginPath(); ctx.arc(n.x,n.y,r,0,7);
+    ctx.fillStyle=col+"e8"; ctx.fill();
+  }
+  if(n===selN){
+    ctx.strokeStyle="#fff"; ctx.lineWidth=1.6/view.k;
+    ctx.beginPath(); ctx.arc(n.x,n.y,r+5.5,0,7); ctx.stroke();
+  }
+  // label
+  const lines=n.label.split("\n");
+  const fs = n.type==="theme"?13.5: (n.type==="question"?11.5:11);
+  ctx.font=`${n.type==="theme"?"600 ":""}${fs/Math.max(view.k,0.75)}px Avenir Next, sans-serif`;
+  ctx.textAlign="center";
+  ctx.fillStyle = n.type==="theme"?col : (n.type==="question"?C.question:"rgba(232,230,227,.85)");
+  lines.forEach((ln,i)=>{
+    ctx.fillText(ln, n.x, n.y+r+(13+i*13)/Math.max(view.k,0.75)/1);
+  });
+  ctx.globalAlpha=1;
+}
+
+function loop(){ tick(); draw(); requestAnimationFrame(loop); }
+loop();
+
+/* ============================ INTERACTION ============================ */
+function toWorld(px,py){ return {x:(px-view.x)/view.k, y:(py-view.y)/view.k}; }
+function pick(px,py){
+  const p=toWorld(px,py);
+  let best=null, bd=1e9;
+  for(const n of NODES){
+    if(mode==="time" && (!n.t || n.type==="theme"||n.type==="person"||n.type==="question")) continue;
+    const d=Math.hypot(n.x-p.x,n.y-p.y);
+    if(d<radius(n)+8 && d<bd){ best=n; bd=d; }
+  }
+  return best;
+}
+canvas.addEventListener("mousedown",e=>{
+  const n=pick(e.clientX,e.clientY);
+  moved=false;
+  if(n){ dragN=n; }
+  else { panning=true; canvas.classList.add("dragging"); }
+  lastM={x:e.clientX,y:e.clientY};
+});
+addEventListener("mousemove",e=>{
+  if(dragN){
+    const p=toWorld(e.clientX,e.clientY);
+    dragN.x=p.x; dragN.y=p.y; dragN.vx=0; dragN.vy=0; moved=true;
+  } else if(panning){
+    view.x+=e.clientX-lastM.x; view.y+=e.clientY-lastM.y; moved=true;
+  } else {
+    const n=pick(e.clientX,e.clientY);
+    hoverN=n; canvas.style.cursor=n?"pointer":"grab";
+  }
+  lastM={x:e.clientX,y:e.clientY};
+});
+addEventListener("mouseup",e=>{
+  if(dragN && !moved){ select(dragN); }
+  else if(panning && !moved){ closePanel(); selN=null; }
+  dragN=null; panning=false; canvas.classList.remove("dragging");
+});
+canvas.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const k0=view.k;
+  const k1=Math.min(2.6, Math.max(0.35, k0*(e.deltaY<0?1.12:0.89)));
+  view.x = e.clientX-(e.clientX-view.x)*(k1/k0);
+  view.y = e.clientY-(e.clientY-view.y)*(k1/k0);
+  view.k=k1;
+},{passive:false});
+
+/* touch (basic) */
+let touchLast=null;
+canvas.addEventListener("touchstart",e=>{
+  if(e.touches.length===1){
+    const t=e.touches[0];
+    const n=pick(t.clientX,t.clientY);
+    if(n){ select(n); }
+    touchLast={x:t.clientX,y:t.clientY};
+  }
+},{passive:true});
+canvas.addEventListener("touchmove",e=>{
+  if(e.touches.length===1 && touchLast){
+    const t=e.touches[0];
+    view.x+=t.clientX-touchLast.x; view.y+=t.clientY-touchLast.y;
+    touchLast={x:t.clientX,y:t.clientY};
+  }
+},{passive:true});
+
+/* ============================ PANEL ============================ */
+const panel=document.getElementById("panel");
+const pbody=document.getElementById("pbody");
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;"); }
+function select(n){
+  selN=n;
+  document.getElementById("pswatch").style.background=color(n);
+  document.getElementById("ptitle").textContent=n.label.replace(/\n/g," ");
+  let h="";
+  const meta=[];
+  if(n.date) meta.push(esc(n.date));
+  if(n.film) meta.push(esc(n.film));
+  if(meta.length) h+=`<div class="meta">${meta.join(" · ")}</div>`;
+  const badges=[];
+  if(n.type==="article") badges.push(`<span class="badge">bylined: Ali El-Sadany</span>`);
+  if(n.type==="anon") badges.push(`<span class="badge mask">byline: anonymous — treated as a question</span>`);
+  if(n.type==="theme") badges.push(`<span class="badge">theme · ${esc(CLUSTER_NAMES[n.cluster])}</span>`);
+  if(n.type==="person") badges.push(`<span class="badge">person in the writing</span>`);
+  if(n.type==="question") badges.push(`<span class="badge" style="color:var(--question);border-color:rgba(255,216,102,.4)">open question</span>`);
+  if(badges.length) h+=`<div style="margin-bottom:14px;display:flex;flex-wrap:wrap;gap:6px">${badges.join("")}</div>`;
+  if(n.summary) h+=`<p>${esc(n.summary)}</p>`;
+  if(n.quote) h+=`<blockquote>“${esc(n.quote)}”</blockquote>`;
+  if(n.reveals){ h+=`<h3>What it reveals</h3><ul>${n.reveals.map(r=>`<li>${esc(r)}</li>`).join("")}</ul>`; }
+  if(n.question) h+=`<div class="qbox"><div class="qt">✦ A question for Ali</div><p>${esc(n.question)}</p></div>`;
+  // connections
+  const conns=EDGES.filter(e=>e.a===n||e.b===n).map(e=>{
+    const o=e.a===n?e.b:e.a;
+    return {o, why:e.label};
+  });
+  if(conns.length){
+    h+=`<h3>Connected to</h3><div class="conn">`+
+      conns.map(c=>`<a onclick="jumpTo('${c.o.id}')">${esc(c.o.label.replace(/\n/g," "))}${c.why?` <span class="why">— ${esc(c.why)}</span>`:""}</a>`).join("")+`</div>`;
+  }
+  if(n.url) h+=`<h3>Source</h3><p class="src"><a href="${n.url}" target="_blank" rel="noopener">read the piece ↗</a></p>`;
+  pbody.innerHTML=h;
+  pbody.scrollTop=0;
+  panel.classList.add("open");
+}
+function jumpTo(id){
+  const n=byId[id];
+  if(!n) return;
+  select(n);
+  // center the view on it
+  view.x = W*0.40 - n.x*view.k;
+  view.y = H*0.5 - n.y*view.k;
+}
+function closePanel(){ panel.classList.remove("open"); selN=null; }
+window.jumpTo=jumpTo; window.closePanel=closePanel;
+
+/* questions button */
+document.getElementById("qbtn").addEventListener("click",()=>{
+  document.getElementById("pswatch").style.background=C.question;
+  document.getElementById("ptitle").textContent="The five questions";
+  const qs=NODES.filter(n=>n.type==="question");
+  pbody.innerHTML =
+    `<p>Every map of someone's writing ends in the things it can't resolve. These are the five this one keeps circling.</p>`+
+    qs.map(q=>`<div class="qbox" style="cursor:pointer" onclick="jumpTo('${q.id}')"><div class="qt">${esc(q.label.replace(/\n/g," "))}</div><p>${esc(q.question)}</p></div>`).join("");
+  panel.classList.add("open"); selN=null;
+  pbody.scrollTop=0;
+});
+
+/* mode toggle */
+const mg=document.getElementById("m-graph"), mt=document.getElementById("m-time");
+mg.addEventListener("click",()=>{ mode="graph"; mg.classList.add("active"); mt.classList.remove("active"); view={x:0,y:0,k:1}; });
+mt.addEventListener("click",()=>{ mode="time"; mt.classList.add("active"); mg.classList.remove("active"); view={x:0,y:0,k:1}; });
+
+/* legend */
+document.getElementById("legend").innerHTML =
+  clusterOrder.map(c=>`<span class="key"><span class="dot" style="background:${C[c]}"></span>${CLUSTER_NAMES[c]}</span>`).join("")+
+  `<span class="key"><span class="dot" style="background:transparent;border:1px dashed ${C.anon}"></span>Anonymous</span>`+
+  `<span class="key"><span class="dot" style="background:${C.person}"></span>People</span>`+
+  `<span class="key"><span class="dot" style="background:${C.question};border-radius:2px;transform:rotate(45deg)"></span>Questions</span>`;
+
+/* hide hint after a while */
+setTimeout(()=>{ document.getElementById("hint").style.opacity="0"; }, 9000);
+</script>
+</body>
+</html>
